@@ -13,7 +13,7 @@ jobs:
       - name: Unzip project
         run: |
           mkdir -p project
-          unzip -o "lamha-server-v7.zip" -d project
+          unzip -o "lamha-server-v6.zip" -d project
           find project -maxdepth 4 | head -100
       - name: Build APK
         run: |

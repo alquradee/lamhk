@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>لمحة • فيديوهات ودردشة (Supabase)</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: #121212;
+      --card: #1e1e1e;
+      --ink: #ffffff;
+      --muted: #a0a0a0;
+      --accent: #fe2c55;
+      --wa-green: #075e54;
+      --wa-bubble: #005c4b;
+      --gold: #f5b921;
+      --sb-green: #3ecf8e;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; width: 100%;
+      background: #0b0b0b; color: var(--ink);
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      overflow: hidden;
+    }
+    .app {
+      position: relative; width: 100%; max-width: 440px; height: 100dvh;
+      margin: 0 auto; background: var(--bg); display: flex; flex-direction: column; overflow: hidden;
+    }
+    .screen { display: none; flex: 1; min-height: 0; flex-direction: column; position: relative; }
+    .screen.active { display: flex; }
+
+    .feed-container { flex: 1; overflow-y: scroll; scroll-snap-type: y mandatory; scrollbar-width: none; }
+    .feed-container::-webkit-scrollbar { display: none; }
+    .video-slide {
+      position: relative; width: 100%; height: 100%; scroll-snap-align: start;
+      display: flex; flex-direction: column; justify-content: flex-end; padding: 16px 14px 86px;
+    }
+    .video-bg { position: absolute; inset: 0; z-index: 0; }
+    .top-bar {
+      position: absolute; top: 0; inset-x: 0; z-index: 10; display: flex; justify-content: space-between;
+      align-items: center; padding: 14px 16px; background: linear-gradient(180deg, rgba(0,0,0,0.65), transparent);
+    }
+    .mode-badge {
+      font-size: 11px; padding: 4px 10px; border-radius: 999px; font-weight: 700;
+      background: rgba(62, 207, 142, 0.18); color: var(--sb-green); border: 1px solid rgba(62, 207, 142, 0.45);
+    }
+    .mode-badge.demo { background: rgba(245, 185, 33, 0.18); color: var(--gold); border-color: rgba(245, 185, 33, 0.4); }
+    .balance-pill {
+      background: rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.2);
+      padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; color: var(--gold);
+    }
+    .video-emoji-center {
+      position: absolute; top: 38%; left: 50%; transform: translate(-50%, -50%);
+      font-size: 84px; z-index: 1; pointer-events: none;
+    }
+    .video-info { position: relative; z-index: 5; max-width: 76%; text-shadow: 0 2px 6px rgba(0,0,0,0.7); }
+    .video-user { font-weight: 800; font-size: 17px; margin-bottom: 6px; }
+    .video-desc { font-size: 14px; line-height: 1.45; margin: 0; }
+    .actions-col {
+      position: absolute; left: 12px; bottom: 88px; z-index: 6;
+      display: flex; flex-direction: column; align-items: center; gap: 16px;
+    }
+    .action-btn {
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+      background: none; border: none; color: #fff; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .action-icon {
+      width: 46px; height: 46px; border-radius: 50%; background: rgba(0,0,0,0.45);
+      display: grid; place-items: center; font-size: 22px;
+    }
+    .action-btn.liked .action-icon { background: var(--accent); }
+    .action-btn.gift .action-icon { background: var(--gold); color: #3a2600; }
+
+    .header {
+      padding: 16px; background: var(--surface); border-bottom: 1px solid #262626;
+      display: flex; align-items: center; justify-content: space-between; font-weight: 800; font-size: 18px;
+    }
+    .search-box { padding: 10px 14px; background: var(--bg); }
+    .search-box input {
+      width: 100%; padding: 10px 14px; border-radius: 999px; border: 1px solid #2c2c2c;
+      background: var(--card); color: #fff; font-size: 14px; outline: none;
+    }
+    .chat-list { flex: 1; overflow-y: auto; padding-bottom: 70px; }
+    .chat-item {
+      display: flex; align-items: center; gap: 12px; padding: 12px 16px;
+      border-bottom: 1px solid #1a1a1a; cursor: pointer;
+    }
+    .avatar {
+      width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center;
+      font-size: 24px; flex-shrink: 0; position: relative;
+    }
+    .online-dot {
+      position: absolute; bottom: 1px; left: 1px; width: 12px; height: 12px;
+      border-radius: 50%; background: #25d366; border: 2px solid var(--bg);
+    }
+    .chat-meta { flex: 1; min-width: 0; }
+    .chat-name { font-weight: 700; font-size: 15px; display: flex; justify-content: space-between; }
+    .chat-time { font-size: 11px; color: var(--muted); }
+    .chat-last { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 3px; }
+
+    .chat-room-header {
+      display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--wa-green);
+    }
+    .back-btn { background: none; border: none; color: #fff; font-size: 22px; cursor: pointer; padding: 4px 8px; }
+    .messages-area {
+      flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; background: #0b141a;
+    }
+    .msg { max-width: 78%; padding: 8px 12px; border-radius: 12px; font-size: 14px; line-height: 1.45; word-wrap: break-word; }
+    .msg.me { align-self: flex-start; background: var(--wa-bubble); }
+    .msg.other { align-self: flex-end; background: #202c33; }
+    .msg-time { display: block; font-size: 10px; color: rgba(255,255,255,0.65); margin-top: 3px; text-align: left; }
+    .chat-input-bar { display: flex; gap: 8px; padding: 10px 12px; background: #1f2c34; }
+    .chat-input-bar input {
+      flex: 1; border: none; border-radius: 999px; padding: 10px 14px;
+      background: #2a3942; color: #fff; font-size: 14px; outline: none;
+    }
+    .send-btn { width: 42px; height: 42px; border-radius: 50%; border: none; background: #00a884; color: #fff; font-size: 18px; cursor: pointer; }
+
+    .profile-body { flex: 1; padding: 20px 16px 80px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+    .field-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; display: block; }
+    .field-input {
+      width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #333;
+      background: var(--card); color: #fff; font-size: 14px; outline: none;
+    }
+    .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .stat-card { background: var(--card); border-radius: 14px; padding: 14px 8px; text-align: center; }
+    .stat-val { font-size: 20px; font-weight: 800; color: var(--gold); }
+    .stat-lbl { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .btn-block { width: 100%; padding: 13px; border-radius: 12px; border: none; font-size: 14px; font-weight: 700; cursor: pointer; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-secondary { background: #1e3a34; color: #7ef2cf; }
+    .btn-danger { background: #3b171b; color: #ff6b78; }
+
+    .bottom-nav {
+      position: absolute; bottom: 0; inset-x: 0; height: 64px; background: rgba(10,10,10,0.95);
+      border-top: 1px solid #222; display: flex; justify-content: space-around; align-items: center; z-index: 20;
+    }
+    .nav-btn {
+      background: none; border: none; color: var(--muted); display: flex; flex-direction: column;
+      align-items: center; gap: 2px; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .nav-btn span.icon { font-size: 20px; }
+    .nav-btn.active { color: #fff; }
+
+    .toast {
+      position: absolute; top: 66px; left: 50%; transform: translateX(-50%);
+      background: rgba(255,255,255,0.95); color: #000; padding: 8px 16px;
+      border-radius: 999px; font-size: 13px; font-weight: 700; z-index: 100; opacity: 0; pointer-events: none; transition: opacity 0.25s;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div id="toast" class="toast"></div>
+
+    <!-- 1. الرئيسية (فيديوهات قصيرة) -->
+    <section id="screen-home" class="screen active">
+      <div class="top-bar">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="font-weight:900;font-size:17px;">لمحة • لك</span>
+          <span id="mode-badge" class="mode-badge demo">محلي</span>
+        </div>
+        <span class="balance-pill" id="home-balance">🪙 250</span>
+      </div>
+      <div class="feed-container" id="feed"></div>
+    </section>
+
+    <!-- 2. الدردشات -->
+    <section id="screen-chats" class="screen">
+      <div class="header">
+        <span>الدردشات</span>
+        <span id="chats-sync-label" style="font-size:12px;color:var(--muted);">وضع محلي</span>
+      </div>
+      <div class="search-box">
+        <input id="search-input" type="text" placeholder="بحث عن غرفة أو صديق..." />
+      </div>
+      <div class="chat-list" id="chat-list"></div>
+    </section>
+
+    <!-- 3. غرفة المحادثة -->
+    <section id="screen-room" class="screen">
+      <div class="chat-room-header">
+        <button class="back-btn" id="back-to-chats">→</button>
+        <div class="avatar" id="room-avatar" style="width:38px;height:38px;font-size:20px;"></div>
+        <div style="flex:1;">
+          <div id="room-name" style="font-weight:800;font-size:15px;"></div>
+          <div id="room-status" style="font-size:11px;color:#d9fdd3;">متصل الآن</div>
+        </div>
+      </div>
+      <div class="messages-area" id="messages-area"></div>
+      <form class="chat-input-bar" id="chat-form">
+        <input id="msg-input" type="text" placeholder="اكتب رسالة..." autocomplete="off" />
+        <button class="send-btn" type="submit">➤</button>
+      </form>
+    </section>
+
+    <!-- 4. الحساب -->
+    <section id="screen-profile" class="screen">
+      <div class="header">حسابي</div>
+      <div class="profile-body">
+        <div>
+          <label class="field-label" for="sender-name-input">اسم المستخدم الخاص بك (from_username)</label>
+          <input id="sender-name-input" class="field-input" type="text" placeholder="مثال: ahmed" />
+        </div>
+        <div class="stat-grid">
+          <div class="stat-card"><div class="stat-val" id="stat-balance">250</div><div class="stat-lbl">الرصيد</div></div>
+          <div class="stat-card"><div class="stat-val" id="stat-gifts">0</div><div class="stat-lbl">الهدايا</div></div>
+          <div class="stat-card"><div class="stat-val" id="stat-msgs">0</div><div class="stat-lbl">رسائلك</div></div>
+        </div>
+        <button class="btn-block btn-secondary" id="save-profile-btn">حفظ اسم المستخدم</button>
+        <button class="btn-block btn-primary" id="add-coins-btn">إضافة +100 عملة تجريبية</button>
+        <button class="btn-block btn-danger" id="reset-btn">إعادة ضبط البيانات المحلية</button>
+      </div>
+    </section>
+
+    <nav class="bottom-nav" id="bottom-nav">
+      <button class="nav-btn active" data-tab="home"><span class="icon">🏠</span><span>الرئيسية</span></button>
+      <button class="nav-btn" data-tab="chats"><span class="icon">💬</span><span>الدردشات</span></button>
+      <button class="nav-btn" data-tab="profile"><span class="icon">👤</span><span>حسابي</span></button>
+    </nav>
+  </div>
+
+  <script>
+    // ضع بيانات مشروعك من Supabase (Project Settings -> API)
+    const SUPABASE_URL = "PUT_YOUR_SUPABASE_URL";
+    const SUPABASE_ANON_KEY = "PUT_YOUR_SUPABASE_ANON_KEY";
+
+    const isSupabaseConfigured =
+      SUPABASE_URL.startsWith("https://") &&
+      !SUPABASE_ANON_KEY.startsWith("PUT_YOUR_") &&
+      window.supabase;
+
+    const sb = isSupabaseConfigured
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+      : null;
+
+    const STORAGE_KEY = "lamha_supabase_v1";
+
+    const DEFAULT_VIDEOS = [
+      { id: "v1", user: "@sara", desc: "غروب على البحر من أول فيديو في لمحة 🌅", emoji: "🌅", bg: "linear-gradient(160deg,#0b3b5e,#075e54,#e8873a,#f5b921)", likes: 1284 },
+      { id: "v2", user: "@omar", desc: "تحدي الليل مع الشباب 🔥", emoji: "🔥", bg: "linear-gradient(160deg,#1a0b2e,#4527a0,#fe2c55)", likes: 942 },
+      { id: "v3", user: "@layla", desc: "أجواء رايقة وموسيقى هادئة 🎧✨", emoji: "🎧", bg: "linear-gradient(160deg,#0f2027,#203a43,#2c5364)", likes: 2150 }
+    ];
+
+    const ROOMS = [
+      { id: "general", name: "الدردشة العامة", icon: "🌐", color: "linear-gradient(135deg,#128c7e,#075e54)", online: true },
+      { id: "sara", name: "سارة", icon: "⭐", color: "linear-gradient(135deg,#f5b921,#e8873a)", online: true },
+      { id: "omar", name: "عمر", icon: "👑", color: "linear-gradient(135deg,#7c4dff,#4527a0)", online: true }
+    ];
+
+    function getDefaultState() {
+      return {
+        username: "user_" + Math.floor(100 + Math.random() * 900),
+        balance: 250,
+        giftsSent: 0,
+        likedVideos: {},
+        localMessages: {
+          general: [{ from_username: "system", text: "مرحباً بك في الدردشة العامة 👋", created_at: new Date().toISOString() }],
+          sara: [{ from_username: "sara", text: "أهلاً! جرّب إرسال رسالة.", created_at: new Date().toISOString() }],
+          omar: []
+        }
+      };
+    }
+
+    let state = (() => {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? { ...getDefaultState(), ...JSON.parse(raw) } : getDefaultState();
+      } catch { return getDefaultState(); }
+    })();
+
+    let currentRoomId = null;
+    let pollTimer = null;
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      updateStats();
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+
+    function formatTime(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      return isNaN(d) ? "" : d.toLocaleTimeString("ar", { hour: "numeric", minute: "2-digit" });
+    }
+
+    function switchScreen(name) {
+      document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+      document.getElementById(`screen-${name}`).classList.add("active");
+      document.getElementById("bottom-nav").style.display = name === "room" ? "none" : "flex";
+      document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+    }
+
+    function renderFeed() {
+      const feed = document.getElementById("feed");
+      feed.innerHTML = "";
+      DEFAULT_VIDEOS.forEach(v => {
+        const liked = !!state.likedVideos[v.id];
+        const slide = document.createElement("div");
+        slide.className = "video-slide";
+        slide.innerHTML = `
+          <div class="video-bg" style="background:${v.bg}"></div>
+          <div class="video-emoji-center">${v.emoji}</div>
+          <div class="video-info">
+            <div class="video-user">${v.user}</div>
+            <p class="video-desc">${v.desc}</p>
+          </div>
+          <div class="actions-col">
+            <button class="action-btn ${liked ? "liked" : ""}" data-like="${v.id}">
+              <span class="action-icon">❤️</span><span>${v.likes + (liked ? 1 : 0)}</span>
+            </button>
+            <button class="action-btn" data-chat="general">
+              <span class="action-icon">💬</span><span>دردشة</span>
+            </button>
+            <button class="action-btn gift" data-gift="${v.id}">
+              <span class="action-icon">🎁</span><span>10</span>
+            </button>
+          </div>
+        `;
+        slide.querySelector(`[data-like="${v.id}"]`).onclick = () => {
+          state.likedVideos[v.id] = !state.likedVideos[v.id];
+          saveState(); renderFeed();
+        };
+        slide.querySelector(`[data-chat="general"]`).onclick = () => openRoom("general");
+        slide.querySelector(`[data-gift="${v.id}"]`).onclick = () => {
+          if (state.balance < 10) return showToast("رصيدك غير كافٍ!");
+          state.balance -= 10; state.giftsSent += 1; saveState();
+          showToast("تم إرسال هدية 🎁");
+        };
+        feed.appendChild(slide);
+      });
+    }
+
+    function renderRooms(filter = "") {
+      const list = document.getElementById("chat-list");
+      list.innerHTML = "";
+      ROOMS.filter(r => r.name.includes(filter.trim())).forEach(r => {
+        const msgs = state.localMessages[r.id] || [];
+        const last = msgs[msgs.length - 1];
+        const row = document.createElement("div");
+        row.className = "chat-item";
+        row.innerHTML = `
+          <div class="avatar" style="background:${r.color}">${r.icon}${r.online ? '<span class="online-dot"></span>' : ""}</div>
+          <div class="chat-meta">
+            <div class="chat-name"><span>${r.name}</span><span class="chat-time">${last ? formatTime(last.created_at) : ""}</span></div>
+            <div class="chat-last">${last ? last.text : (isSupabaseConfigured ? "اضغط لفتح غرفة Supabase" : "ابدأ المحادثة...")}</div>
+          </div>
+        `;
+        row.onclick = () => openRoom(r.id);
+        list.appendChild(row);
+      });
+    }
+
+    async function loadRoomMessages(roomId) {
+      if (!isSupabaseConfigured || !sb) {
+        renderMessages(state.localMessages[roomId] || []);
+        return;
+      }
+      const { data, error } = await sb
+        .from("messages")
+        .select("id, from_username, to_username, text, created_at")
+        .eq("to_username", roomId)
+        .order("created_at", { ascending: true })
+        .limit(100);
+
+      if (error) {
+        showToast("خطأ في جلب الرسائل من Supabase");
+        renderMessages(state.localMessages[roomId] || []);
+        return;
+      }
+      renderMessages(data || []);
+    }
+
+    function openRoom(roomId) {
+      currentRoomId = roomId;
+      const room = ROOMS.find(r => r.id === roomId);
+      document.getElementById("room-avatar").textContent = room.icon;
+      document.getElementById("room-avatar").style.background = room.color;
+      document.getElementById("room-name").textContent = room.name;
+      document.getElementById("room-status").textContent = isSupabaseConfigured ? "مرتبط بـ Supabase" : "وضع محلي";
+
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      loadRoomMessages(roomId);
+      if (isSupabaseConfigured && sb) {
+        pollTimer = setInterval(() => {
+          if (currentRoomId === roomId) loadRoomMessages(roomId);
+        }, 3000);
+      }
+      switchScreen("room");
+    }
+
+    function renderMessages(msgs) {
+      const area = document.getElementById("messages-area");
+      area.innerHTML = "";
+      msgs.forEach(m => {
+        const isMe = m.from_username === state.username;
+        const div = document.createElement("div");
+        div.className = `msg ${isMe ? "me" : "other"}`;
+        div.innerHTML = `${!isMe ? `<strong style="font-size:11px;color:#9ad1c4;display:block;margin-bottom:2px;">${m.from_username}</strong>` : ""}${m.text}<span class="msg-time">${formatTime(m.created_at)}</span>`;
+        area.appendChild(div);
+      });
+      area.scrollTop = area.scrollHeight;
+    }
+
+    document.getElementById("chat-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("msg-input");
+      const text = input.value.trim();
+      if (!text || !currentRoomId) return;
+      input.value = "";
+
+      if (isSupabaseConfigured && sb) {
+        const { error } = await sb.from("messages").insert([
+          { from_username: state.username, to_username: currentRoomId, text }
+        ]);
+        if (error) {
+          showToast("فشل الإرسال إلى Supabase");
+          return;
+        }
+        await loadRoomMessages(currentRoomId);
+      } else {
+        if (!state.localMessages[currentRoomId]) state.localMessages[currentRoomId] = [];
+        state.localMessages[currentRoomId].push({
+          from_username: state.username,
+          to_username: currentRoomId,
+          text,
+          created_at: new Date().toISOString()
+        });
+        saveState();
+        renderMessages(state.localMessages[currentRoomId]);
+      }
+    };
+
+    function updateStats() {
+      document.getElementById("home-balance").textContent = `🪙 ${state.balance}`;
+      document.getElementById("stat-balance").textContent = state.balance;
+      document.getElementById("stat-gifts").textContent = state.giftsSent;
+      let mine = 0;
+      Object.values(state.localMessages).forEach(arr => {
+        mine += arr.filter(m => m.from_username === state.username).length;
+      });
+      document.getElementById("stat-msgs").textContent = mine;
+      document.getElementById("sender-name-input").value = state.username;
+
+      const badge = document.getElementById("mode-badge");
+      const syncLabel = document.getElementById("chats-sync-label");
+      if (isSupabaseConfigured) {
+        badge.textContent = "Supabase";
+        badge.classList.remove("demo");
+        syncLabel.textContent = "مزامنة مباشرة";
+      } else {
+        badge.textContent = "محلي";
+        badge.classList.add("demo");
+        syncLabel.textContent = "وضع محلي";
+      }
+    }
+
+    document.querySelectorAll(".nav-btn").forEach(btn => {
+      btn.onclick = () => {
+        const tab = btn.dataset.tab;
+        if (tab === "chats") renderRooms(document.getElementById("search-input").value);
+        switchScreen(tab);
+      };
+    });
+    document.getElementById("back-to-chats").onclick = () => {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      renderRooms(document.getElementById("search-input").value);
+      switchScreen("chats");
+    };
+    document.getElementById("search-input").oninput = e => renderRooms(e.target.value);
+    document.getElementById("save-profile-btn").onclick = () => {
+      const val = document.getElementById("sender-name-input").value.trim();
+      if (val) { state.username = val; saveState(); showToast("تم حفظ اسم المستخدم"); }
+    };
+    document.getElementById("add-coins-btn").onclick = () => { state.balance += 100; saveState(); showToast("+100 عملة"); };
+    document.getElementById("reset-btn").onclick = () => {
+      state = getDefaultState(); saveState(); renderFeed(); renderRooms(); showToast("تمت إعادة الضبط");
+    };
+
+    updateStats();
+    renderFeed();
+    renderRooms();
+  </script>
+</body>
+</html>

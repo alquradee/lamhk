@@ -1,5 +1,5 @@
 name: Build Lamha APK
-on: [workflow_dispatch, push]
+on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -10,18 +10,148 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
       - name: Unzip project
         run: |
           mkdir -p project
-          unzip -o "Lamha_V11_Source.zip" -d project
-          find project -maxdepth 4 | head -100
-      - name: Build APK
+          unzip -o Lamha_V11_Source.zip -d project
+          find project -type f
+      - name: Create missing build files and layouts
         run: |
-          DIR=$(dirname "$(find project -name 'settings.gradle*' | head -1)")
-          echo "Project dir: $DIR"
-          cd "$DIR"
-          gradle assembleDebug --stacktrace
+          cd project
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = "Lamha"
+          include ':app'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' apply false }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' }
+          android {
+            namespace 'com.lamha.app'
+            compileSdk 34
+            defaultConfig {
+              applicationId 'com.lamha.app'
+              minSdk 24
+              targetSdk 34
+              versionCode 11
+              versionName '11'
+            }
+            compileOptions {
+              sourceCompatibility JavaVersion.VERSION_17
+              targetCompatibility JavaVersion.VERSION_17
+            }
+          }
+          dependencies {
+            implementation 'androidx.appcompat:appcompat:1.7.0'
+            implementation 'com.google.android.material:material:1.12.0'
+            implementation 'androidx.recyclerview:recyclerview:1.3.2'
+          }
+          EOF
+
+          mkdir -p app/src/main/res/layout app/src/main/res/values
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <application
+              android:label="لمحة"
+              android:theme="@style/Theme.AppCompat.Light.NoActionBar"
+              android:usesCleartextTraffic="true">
+              <activity android:name=".MainActivity" android:exported="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+              <activity android:name=".ProfileActivity" android:exported="false"/>
+              <activity android:name=".SearchActivity" android:exported="false"/>
+            </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/res/layout/activity_main.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:padding="8dp">
+            <LinearLayout
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:orientation="horizontal">
+              <Button android:id="@+id/btn_all_feed" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="الكل"/>
+              <Button android:id="@+id/btn_following_feed" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="المتابَعون"/>
+              <Button android:id="@+id/btn_search" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="بحث"/>
+              <Button android:id="@+id/btn_profile" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="حسابي"/>
+            </LinearLayout>
+            <androidx.recyclerview.widget.RecyclerView
+              android:id="@+id/recycler_videos"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"/>
+          </LinearLayout>
+          EOF
+
+          cat > app/src/main/res/layout/activity_profile.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:padding="12dp">
+            <TextView android:id="@+id/tv_username" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="18sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/tv_balance" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingTop="4dp"/>
+            <EditText android:id="@+id/et_display_name" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="الاسم العربي"/>
+            <EditText android:id="@+id/et_bio" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="النبذة"/>
+            <EditText android:id="@+id/et_avatar" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="الرمزية"/>
+            <Button android:id="@+id/btn_save_profile" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="حفظ"/>
+            <androidx.recyclerview.widget.RecyclerView
+              android:id="@+id/recycler_user_videos"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"/>
+          </LinearLayout>
+          EOF
+
+          cat > app/src/main/res/layout/activity_search.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:padding="12dp">
+            <EditText android:id="@+id/et_search_query" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="ابحث عن فيديو"/>
+            <Button android:id="@+id/btn_do_search" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="بحث"/>
+            <androidx.recyclerview.widget.RecyclerView
+              android:id="@+id/recycler_search_results"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"/>
+          </LinearLayout>
+          EOF
+
+          cat > app/src/main/res/layout/item_video.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="10dp">
+            <TextView android:id="@+id/tv_video_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textStyle="bold"/>
+            <TextView android:id="@+id/tv_video_owner" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+            <TextView android:id="@+id/tv_video_stats" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+            <Button android:id="@+id/btn_follow" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="متابعة"/>
+          </LinearLayout>
+          EOF
+      - name: Build APK
+        run: cd project && gradle assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: lamha-apk
-          path: '**/*.apk'
+          name: Lamha-APK
+          path: project/app/build/outputs/apk/debug/*.apk

@@ -15,7 +15,7 @@ jobs:
       - name: Unzip project
         run: |
           mkdir -p project
-          unzip -o Lamha_V11_Source.zip -d project
+          unzip -Lamha_V11_Complete_Project.zip-d project
           find project -type f
       - name: Create missing build files and layouts
         run: |
